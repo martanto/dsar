@@ -53,3 +53,4 @@ htmlcov/
 Thumbs.db
 /.cache
 /logs
+/.worktrees
