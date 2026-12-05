@@ -1,1 +1,1 @@
-"""Namespace reserved for the DSAR command-line interface."""
+"""DSAR command-line interface."""

@@ -48,6 +48,45 @@ pip install .
 
 ## Quick start
 
+Calculate from the command line:
+
+```bash
+uv run dsar calculate --nslc VG.OJN..EHZ --start-date 2025-01-01 --end-date 2025-01-31 --sds-dir "D:\Data\OJN" --n-jobs 4 --verbose
+```
+
+`--nslc` supplies network, station, location, and channel. Use `VG.OJN..EHZ`
+for an empty location or `VG.OJN.00.EHZ` for location `00`. Dates include both
+endpoints. `--sds-dir` points to the directory containing the archive's years.
+
+Optional settings match the Python API defaults: `--channel-type D`,
+`--window 10min`, `--minimum-completion-ratio 0.5`, and `--n-jobs 1`.
+Use `--output-dir` and `--root-dir` to control output paths, `--overwrite` to
+recalculate cached days, and `--verbose` for additional logs. Run
+`uv run dsar calculate --help` for all options.
+
+Override the post-integration frequency cutoffs with `--lower-bands 2,4`
+and `--higher-bands 4,16` (Hz). Each option accepts two positive, increasing
+numbers separated by a comma and can be used independently. Defaults are
+`4.5,8.0` and `8.0,16.0`; the pre-integration highpass remains 0.1 Hz with
+four filter corners. Custom bands are included in output paths and `config.yaml`.
+
+Calculate today or an inclusive range ending today:
+
+```bash
+uv run calculate today --nslc VG.OJN..EHZ --sds-dir "D:\Data\OJN"
+uv run calculate previous --days 3 --nslc VG.OJN..EHZ --sds-dir "D:\Data\OJN" --lower-bands 2,4 --higher-bands 4,16
+```
+
+`today` delegates to `previous --days 1`. Both use the machine's local calendar
+date and accept the same processing options as `dsar calculate`, except
+`--start-date` and `--end-date`. `previous` requires a positive integer `--days`:
+on December 4, `--days 3` processes December 2, 3, and 4. Ranges crossing months,
+years, and leap days follow calendar dates. Values reaching before January 1,
+year 1 are rejected. Use `uv run calculate today --help` or
+`uv run calculate previous --help` for options.
+
+### Python API
+
 Save this as `calculate_dsar.py`, replacing `sds_dir` with your archive root and
 selecting the network, station, location, channel, and dates available there:
 
