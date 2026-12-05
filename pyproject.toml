@@ -47,6 +47,9 @@ dev = [
     "ty>=1.0.0",
 ]
 
+[project.scripts]
+dsar = "dsar.cli.main:main"
+
 [project.urls]
 Homepage = "https://github.com/martanto/dsar"
 Issues = "https://github.com/martanto/dsar/issues"
