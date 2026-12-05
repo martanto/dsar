@@ -1,5 +1,11 @@
 # Displacement Seismic Amplitude Ratio (DSAR)
 
+[![Version](https://img.shields.io/pypi/v/dsar?label=version)](https://pypi.org/project/dsar/)
+[![Python](https://img.shields.io/pypi/pyversions/dsar?label=python)](https://pypi.org/project/dsar/)
+[![License](https://img.shields.io/pypi/l/dsar?label=license)](https://pypi.org/project/dsar/)
+[![Status](https://img.shields.io/badge/status-active%20development-orange)](https://github.com/martanto/dsar)
+[![Downloads](https://static.pepy.tech/personalized-badge/dsar?period=total&units=INTERNATIONAL_SYSTEM&left_color=BLUE&right_color=GREEN&left_text=downloads)](https://pepy.tech/projects/dsar)
+
 Python package for computing Displacement Seismic Amplitude Ratio (DSAR) from miniSEED
 seismic data stored in SeisComP Data Structure (SDS) archives. DSAR is used in volcanology
 as a long-term precursor for detecting changes in seismic attenuation related to volcanic
@@ -32,10 +38,10 @@ pip install dsar
 
 ### From source
 
-The examples below describe the `dev-3` API. To use this branch directly:
+Clone the repository and install from `main`:
 
 ```bash
-git clone --branch dev-3 https://github.com/martanto/dsar.git
+git clone --branch main https://github.com/martanto/dsar.git
 cd dsar
 uv sync
 ```
@@ -150,13 +156,13 @@ a `Path` or a `DsarConfig` object.
 
 Set `n_jobs` when constructing `DSAR`. Each job processes one archive day.
 
-| Value | Behavior |
-| --- | --- |
-| `1` (default) | Process days sequentially. |
-| A positive integer, such as `4` | Request that many worker processes. |
-| `-1` | Request all CPUs available to joblib, subject to the cap below. |
-| `-2`, `-3`, etc. | Request the available CPU count minus one, minus two, etc., subject to the same cap. |
-| `0` | Invalid; raises `ValueError`. |
+| Value                           | Behavior                                                                             |
+| ------------------------------- | ------------------------------------------------------------------------------------ |
+| `1` (default)                   | Process days sequentially.                                                           |
+| A positive integer, such as `4` | Request that many worker processes.                                                  |
+| `-1`                            | Request all CPUs available to joblib, subject to the cap below.                      |
+| `-2`, `-3`, etc.                | Request the available CPU count minus one, minus two, etc., subject to the same cap. |
+| `0`                             | Invalid; raises `ValueError`.                                                        |
 
 DSAR caps the effective worker count at `max(1, available_cpus - 2)`, using joblib's
 available CPU count. For example, on eight available CPUs, `n_jobs=8` or `n_jobs=-1`
