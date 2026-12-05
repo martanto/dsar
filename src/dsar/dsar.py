@@ -458,7 +458,7 @@ class DSAR:
             )
             return pd.DataFrame()
 
-        series = data[0] / data[1]
+        series = (data[0] / data[1]).round(3)
         df = series.to_frame(name="values").sort_index()
         df = df.dropna()
         df = df.loc[~df.index.duplicated(), :]
