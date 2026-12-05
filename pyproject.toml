@@ -1,10 +1,10 @@
 [build-system]
-requires = ["uv_build"]
+requires = ["uv_build>=0.13.13,<0.14"]
 build-backend = "uv_build"
 
 [project]
 name =  "dsar"
-version = "2.1.0"
+version = "3.0.0"
 authors = [
     {name = "Martanto", email = "martanto@live.com"},
     {name = "Corentin Caudron", email = "corentin@ulb.be"},
@@ -13,38 +13,39 @@ description = "Calculating Displacement Seismic Amplitude Ratio (DSAR)"
 readme = "README.md"
 license = {file = "LICENSE"}
 keywords = ["seismic", "volcano", "volcanology", "dsar"]
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
-    "obspy>=1.4.2",
-    "pandas>=2.0,<3.1",
-    "matplotlib>=3.9.0",
-    "typing_extensions>=4.0.0",
+    "loguru>=0.8.0",
+    "matplotlib>=3.11.2",
+    "obspy>=1.5.2",
+    "openpyxl>=3.1.5",
+    "pandas>=3.0.2",
+    "click>=8.5.0",
+    "numpy>=2.4.6",
+    "joblib>=1.6.0",
+    "pyyaml>=6.0.4",
+    "rich>=15.0.0",
+    "seaborn>=0.13.2",
 ]
 classifiers = [
     "License :: OSI Approved :: MIT License",
     "Operating System :: OS Independent",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
 ]
 
+[tool.uv]
+cache-dir = "./.cache/uv"
+
 [dependency-groups]
 dev = [
-    "uv-build",
-    "ruff",
-    "ty",
     "ipykernel",
     "notebook",
-    "pytest",
+    "pandas-stubs~=3.1.2",
+    "pytest>=9.1.1",
+    "ruff>=0.17.6",
+    "ty>=1.0.0",
 ]
-
-[tool.pydocstyle]
-convention = "google"
-add-ignore = ["D100", "D104"]
-
-[tool.uv]
-cache-dir = "./.cache"
-build-constraint-dependencies = ["setuptools==80.8.0"]
 
 [project.urls]
 Homepage = "https://github.com/martanto/dsar"
