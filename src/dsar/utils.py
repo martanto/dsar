@@ -1,4 +1,9 @@
-"""Validate dates, resolve paths, and measure waveform completeness."""
+"""Date, output-path, and waveform-completeness helpers for DSAR.
+
+Example:
+    >>> to_datetime("2025-01-01").year
+    2025
+"""
 
 import os
 import re
@@ -10,16 +15,16 @@ from obspy import Trace, Stream
 
 
 def ensure_dir(path: str) -> str:
-    """Create a directory (and any missing parents) if it does not already exist.
-
-    A thin, named wrapper around ``os.makedirs(path, exist_ok=True)`` that
-    returns the path so callers can chain it inline.
+    """Create a directory and its parents, leaving an empty path unchanged.
 
     Args:
         path (str): Directory path to create.
 
     Returns:
         str: The supplied path, including an empty string without creating it.
+
+    Raises:
+        OSError: If a nonempty path cannot be created as a directory.
 
     Example:
         >>> from tempfile import TemporaryDirectory
@@ -34,10 +39,10 @@ def ensure_dir(path: str) -> str:
 
 
 def to_datetime(date: str | datetime, variable_name: str | None = None) -> datetime:
-    """Ensure date object is a datetime object.
+    """Parse an archive date or preserve an existing datetime.
 
-    Converts date strings in YYYY-MM-DD format to datetime objects. If already a
-    datetime object, returns it unchanged. Used for standardizing date inputs.
+    Parse strings using ``%Y-%m-%d``. Existing datetimes retain their time,
+    microseconds, and timezone information.
 
     Args:
         date (str | datetime): Date string in YYYY-MM-DD format or datetime object.
@@ -45,7 +50,7 @@ def to_datetime(date: str | datetime, variable_name: str | None = None) -> datet
             Defaults to None.
 
     Returns:
-        datetime: Datetime object.
+        datetime: Parsed midnight or the unchanged datetime argument.
 
     Raises:
         ValueError: If date string is not in YYYY-MM-DD format.
@@ -86,7 +91,7 @@ def sort_dates(
 def sort_dates(
     dates: list[str] | list[datetime], as_datetime: bool = False
 ) -> list[str] | list[datetime]:
-    """Sort a list of dates chronologically.
+    """Sort dates chronologically and select string or datetime output.
 
     Accepts either ``YYYY-MM-DD`` strings or ``datetime`` objects, converts them
     to ``datetime`` for sorting, and returns the sorted list in the requested
@@ -95,13 +100,16 @@ def sort_dates(
 
     Args:
         dates (list[str] | list[datetime]): Dates as ``YYYY-MM-DD`` strings or
-            ``datetime`` objects. Mixed lists are not supported.
+            ``datetime`` objects.
         as_datetime (bool, optional): If ``True``, returns ``datetime`` objects;
             if ``False``, returns ``YYYY-MM-DD`` strings. Defaults to ``False``.
 
     Returns:
         list[str] | list[datetime]: Sorted dates as ``YYYY-MM-DD`` strings when
         ``as_datetime`` is ``False``, or as ``datetime`` objects when ``True``.
+
+    Raises:
+        ValueError: If a date string cannot be parsed.
 
     Example:
         >>> sort_dates(["2025-03-20", "2025-01-15", "2025-02-10"])
@@ -121,11 +129,12 @@ def normalize_dates(
     start_date: str | datetime,
     end_date: str | datetime,
 ) -> tuple[datetime, datetime, str, str]:
-    """Normalize start and end dates to standard format.
+    """Set date endpoints to daily boundary times and format their dates.
 
     Converts date strings to datetime objects and formats them consistently.
     Start date is set to 00:00:00, end date is set to 23:59:59. Returns both
-    datetime objects and formatted strings for convenience.
+    datetime objects and formatted strings without validating their order.
+    Existing microseconds and timezone information are retained.
 
     Args:
         start_date (str | datetime): Start date in YYYY-MM-DD format or datetime object.
@@ -155,10 +164,11 @@ def normalize_dates(
 def validate_date_ranges(
     start_date: str | datetime, end_date: str | datetime
 ) -> tuple[datetime, datetime, int]:
-    """Validate an inclusive date range, allowing a single archive day.
+    """Validate ordered date endpoints, allowing a single archive day.
 
     Converts date strings to datetime objects and validates that start_date
-    is no later than end_date. Returns the validated dates and duration in days.
+    is no later than end_date. Existing datetimes are not normalized to daily
+    boundaries. The returned duration is elapsed days, not an inclusive count.
 
     Args:
         start_date (str | datetime): Start date in YYYY-MM-DD format or datetime object.
@@ -201,11 +211,7 @@ def resolve_output_dir(
     root_dir: str | None,
     default_subpath: str,
 ) -> str:
-    """Resolve an output directory path against an anchor directory.
-
-    Provides a consistent way to resolve output paths relative to a stable
-    root directory instead of relying on the current working directory. This
-    is critical for the pipeline's output directory structure.
+    """Resolve an output path against a root or the working directory.
 
     Resolution rules:
     1. Absolute ``output_dir`` → used as-is (``root_dir`` is ignored).
@@ -219,7 +225,7 @@ def resolve_output_dir(
         default_subpath (str): Sub-path appended to the anchor when ``output_dir`` is None.
 
     Returns:
-        str: Resolved absolute or anchored output directory path.
+        str: Anchored output path; a relative ``root_dir`` stays relative.
 
     Example:
         >>> resolve_output_dir("custom", "project", "output") == os.path.join(
@@ -236,7 +242,7 @@ def resolve_output_dir(
 
 
 def slugify(text: str, hyphen: str = "-") -> str:
-    """Convert arbitrary text into a safe filename slug.
+    """Convert text to a lowercase ASCII slug using a chosen separator.
 
     Lowercases the input, replaces whitespace and underscores with the chosen
     separator, strips non-alphanumeric characters (except the separator), and
@@ -266,7 +272,7 @@ def slugify(text: str, hyphen: str = "-") -> str:
 
 
 def get_completeness(stream_or_trace: Stream | Trace) -> float:
-    """Check daily data completeness.
+    """Measure finite, unmasked samples as a fraction of one full UTC day.
 
     Count finite, unmasked samples, including measured zeros, against a full
     24-hour day at the trace's sampling rate. The caller must trim to the day.
@@ -277,7 +283,8 @@ def get_completeness(stream_or_trace: Stream | Trace) -> float:
         stream_or_trace (Stream | Trace): ObsPy Stream or Trace object.
 
     Returns:
-        float: Daily data completeness as a fraction in [0.0, 1.0].
+        float: Valid sample count divided by 86400 times the sampling rate,
+            capped at one; zero for an empty stream.
 
     Raises:
         TypeError: If the input is not a Stream or Trace object.

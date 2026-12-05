@@ -1,59 +1,24 @@
-"""Unit tests for DSAR core pipeline.
+"""Unit tests for the refactored DSAR API using synthetic daily results.
 
-Uses main.py as the reference for how DSAR is constructed. All tests mock
-SDS.get() so no real SDS data directory is needed beyond the tmp_path fixture.
+Waveform I/O and displacement filtering are exercised in test_displacement.py.
 """
 
-from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import numpy as np
+import pandas as pd
 import pytest
-from obspy import Stream, Trace
-from obspy.core import Stats
+from obspy import Trace, Stream, UTCDateTime
 
 from dsar import DSAR
-from dsar.frequency_bands import FrequencyBands
-
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
-
-def _make_trace(nslc: str = "VG.OJN.00.EHZ", sampling_rate: float = 100.0, duration_s: float = 86400.0) -> Trace:
-    """Return a synthetic ObsPy Trace with random data."""
-    n_samples = int(sampling_rate * duration_s)
-    stats = Stats()
-    network, station, location, channel = nslc.split(".")
-    stats.network = network
-    stats.station = station
-    stats.location = location
-    stats.channel = channel
-    stats.sampling_rate = sampling_rate
-    stats.npts = n_samples
-    stats.starttime.year = 2025
-    data = np.random.default_rng(0).standard_normal(n_samples).astype(np.float32)
-    return Trace(data=data, header=stats)
-
-
-# ---------------------------------------------------------------------------
-# Fixtures
-# ---------------------------------------------------------------------------
-
-@pytest.fixture
-def sds_dir(tmp_path: Path) -> Path:
-    """Create a minimal SDS directory structure so DSAR.__init__ doesn't raise."""
-    d = tmp_path / "sds" / "2025" / "VG" / "OJN" / "EHZ.D"
-    d.mkdir(parents=True)
-    return tmp_path / "sds"
+from dsar.dataclass import JobResult, FrequencyBand
 
 
 @pytest.fixture
-def dsar_instance(sds_dir: Path, tmp_path: Path) -> DSAR:
-    """Return a DSAR instance wired to tmp_path, matching main.py usage."""
+def dsar_instance(tmp_path: Path) -> DSAR:
     return DSAR(
-        input_dir=str(sds_dir),
+        sds_dir=str(tmp_path),
         start_date="2025-01-01",
         end_date="2025-01-03",
         station="OJN",
@@ -64,120 +29,136 @@ def dsar_instance(sds_dir: Path, tmp_path: Path) -> DSAR:
     )
 
 
-# ---------------------------------------------------------------------------
-# FrequencyBands
-# ---------------------------------------------------------------------------
-
-def test_frequency_bands_validation():
+@pytest.mark.parametrize(
+    "frequencies",
+    [
+        (-0.1, 4.5, 8.0, 4),
+        (0.1, -1.0, 8.0, 4),
+        (0.1, 8.0, 4.5, 4),
+        (0.1, 8.0, 8.0, 4),
+        (0.1, 4.5, 8.0, 0),
+    ],
+)
+def test_frequency_band_rejects_invalid_parameters(frequencies):
     with pytest.raises(ValueError):
-        FrequencyBands("bad", 8.0, 0.1, 16.0)  # out of order
+        FrequencyBand(*frequencies)
 
 
-def test_bands_property_defaults(dsar_instance: DSAR):
-    assert dsar_instance.bands == {"LF": [0.1, 4.5, 8.0], "HF": [0.1, 8.0, 16.0]}
+def test_frequency_band_defaults(dsar_instance: DSAR):
+    assert dsar_instance.lower_freq_band == FrequencyBand(0.1, 4.5, 8.0)
+    assert dsar_instance.higher_freq_band == FrequencyBand(0.1, 8.0, 16.0)
 
 
-def test_bands_property_custom(dsar_instance: DSAR):
-    dsar_instance.lower_bands("VLP", 0.01, 0.1, 0.5)
-    dsar_instance.upper_bands("LP", 0.5, 1.0, 4.0)
-    assert dsar_instance.bands == {"VLP": [0.01, 0.1, 0.5], "LP": [0.5, 1.0, 4.0]}
+def test_custom_frequency_bands(dsar_instance: DSAR):
+    dsar_instance.set_lower_freq_band(0.01, 0.1, 0.5, corners=2)
+    dsar_instance.set_higher_freq_band(0.5, 1.0, 4.0, corners=6)
+
+    assert dsar_instance.lower_freq_band == FrequencyBand(0.01, 0.1, 0.5, 2)
+    assert dsar_instance.higher_freq_band == FrequencyBand(0.5, 1.0, 4.0, 6)
 
 
-def test_deprecated_band_methods_still_work(dsar_instance: DSAR):
-    with pytest.deprecated_call():
-        dsar_instance.first_bands("VLP", 0.01, 0.1, 0.5)
-    with pytest.deprecated_call():
-        dsar_instance.second_bands("LP", 0.5, 1.0, 4.0)
-    assert dsar_instance.bands == {"VLP": [0.01, 0.1, 0.5], "LP": [0.5, 1.0, 4.0]}
+def test_calculate_returns_band_ratio(dsar_instance: DSAR):
+    dsar_instance.minimum_completion_ratio = 0
+    index = pd.date_range("2025-01-01", periods=3, freq="10min", name="datetime")
+    lower = pd.Series([6.0, 12.0, np.nan], index=index)
+    higher = pd.Series([2.0, 3.0, np.nan], index=index)
+    stream = Stream([Trace(data=np.ones(10))])
+
+    with patch.object(dsar_instance, "_get_stream", return_value=stream):
+        with patch.object(
+            dsar_instance, "_calculate_displacement", return_value=[lower, higher]
+        ):
+            result = dsar_instance.calculate("2025-01-01")
+
+    expected = pd.DataFrame({"values": [3.0, 4.0]}, index=index[:2])
+    pd.testing.assert_frame_equal(result, expected)
 
 
-# ---------------------------------------------------------------------------
-# _process_date
-# ---------------------------------------------------------------------------
+def test_calculate_no_data(dsar_instance: DSAR, tmp_path: Path):
+    output_file = tmp_path / "empty.csv"
+    with patch.object(dsar_instance, "_get_stream", return_value=Stream()):
+        result = dsar_instance.calculate("2025-01-01", str(output_file))
 
-def test_process_date_saves_csv(dsar_instance: DSAR, tmp_path: Path):
-    """_process_date writes a CSV when stream data is available."""
-    fake_stream = Stream(traces=[_make_trace()])
-
-    with patch.object(dsar_instance.sds, "get", return_value=fake_stream):
-        import pandas as pd
-        result = dsar_instance._process_date(pd.Timestamp("2025-01-01"))
-
-    assert result is not None
-    assert Path(result).exists()
+    assert result.empty
+    assert not output_file.exists()
 
 
-def test_process_date_no_data(dsar_instance: DSAR):
-    """_process_date returns None and writes nothing when stream is empty."""
-    with patch.object(dsar_instance.sds, "get", return_value=Stream()):
-        import pandas as pd
-        result = dsar_instance._process_date(pd.Timestamp("2025-01-01"))
+def test_calculate_skips_incomplete_day(dsar_instance: DSAR):
+    trace = Trace(data=np.ones(100), header={"sampling_rate": 100.0})
+    with patch.object(dsar_instance, "_get_stream", return_value=Stream([trace])):
+        with patch.object(dsar_instance, "_calculate_displacement") as filtering:
+            result = dsar_instance.calculate("2025-01-01")
 
-    assert result is None
-
-
-# ---------------------------------------------------------------------------
-# run()
-# ---------------------------------------------------------------------------
-
-def test_run_processes_all_dates(dsar_instance: DSAR):
-    """run() calls _process_date once per date in the date range."""
-    with patch.object(dsar_instance, "_process_date", return_value=None) as mock_proc:
-        dsar_instance.run()
-
-    # start_date="2025-01-01", end_date="2025-01-03" → 3 dates
-    assert mock_proc.call_count == 3
+    assert result.empty
+    filtering.assert_not_called()
 
 
-def test_run_sequential_when_n_jobs_1(dsar_instance: DSAR):
-    """run() does not use ThreadPoolExecutor when n_jobs=1."""
-    assert dsar_instance.n_jobs == 1
+def test_run_processes_and_combines_all_dates(dsar_instance: DSAR):
+    dates = pd.date_range("2025-01-01", "2025-01-03", name="datetime")
+    frames = [
+        pd.DataFrame({"values": [float(i + 1)]}, index=dates[i : i + 1])
+        for i in range(3)
+    ]
+    with patch.object(
+        dsar_instance,
+        "_run_job",
+        side_effect=[JobResult(dataframe=frame) for frame in frames],
+    ) as worker:
+        assert dsar_instance.run() is dsar_instance
 
-    with patch("dsar.core.ThreadPoolExecutor") as mock_pool:
-        with patch.object(dsar_instance, "_process_date", return_value=None):
+    assert [call.args for call in worker.call_args_list] == list(enumerate(dates))
+    pd.testing.assert_frame_equal(dsar_instance.df, pd.concat(frames))
+    assert Path(dsar_instance.output_file).exists()
+
+
+def test_run_sequential_when_n_jobs_one(dsar_instance: DSAR):
+    with patch("dsar.dsar.Parallel") as parallel:
+        with patch.object(dsar_instance, "_run_job", return_value=JobResult()):
             dsar_instance.run()
 
-    mock_pool.assert_not_called()
+    parallel.assert_not_called()
 
 
-def test_run_uses_thread_pool_when_n_jobs_gt_1(dsar_instance: DSAR):
-    """run() uses ThreadPoolExecutor with max_workers=n_jobs when n_jobs > 1."""
-    dsar_instance.n_jobs = 2
-
-    with patch("dsar.core.ThreadPoolExecutor", wraps=ThreadPoolExecutor) as mock_pool:
-        with patch.object(dsar_instance, "_process_date", return_value=None):
-            dsar_instance.run()
-
-    mock_pool.assert_called_once_with(max_workers=2)
+@pytest.mark.parametrize(
+    "requested, expected", [(1, 1), (4, 4), (8, 6), (-1, 6), (-4, 5)]
+)
+def test_worker_count_reserves_two_cpus(monkeypatch, requested, expected):
+    monkeypatch.setattr("dsar.dsar.cpu_count", lambda: 8)
+    assert DSAR._resolve_n_jobs(requested) == expected
 
 
-def test_plot_defaults_network_and_location():
-    from dsar import PlotDsar
+def test_worker_count_rejects_zero():
+    with pytest.raises(ValueError, match="nonzero"):
+        DSAR._resolve_n_jobs(0)
 
-    plot = PlotDsar(
-        start_date="2025-01-01",
-        end_date="2025-01-02",
-        station="OJN",
-        channel="EHZ",
+
+def test_sds_filepath_handles_leap_day(dsar_instance: DSAR):
+    expected = (
+        Path(dsar_instance.sds_dir)
+        / "2024"
+        / "VG"
+        / "OJN"
+        / "EHZ.D"
+        / "VG.OJN.00.EHZ.D.2024.060"
     )
-
-    assert plot.network == "VG"
-    assert plot.location == "00"
+    assert Path(dsar_instance._get_filepath(pd.Timestamp("2024-02-29"))) == expected
 
 
-def test_plot_save_returns_path(tmp_path: Path):
-    from dsar import PlotDsar
-    import matplotlib.pyplot as plt
-
-    plot = PlotDsar(
-        start_date="2025-01-01",
-        end_date="2025-01-02",
-        station="OJN",
-        channel="EHZ",
-        figures_dir=str(tmp_path / "figures"),
+def test_to_series_preserves_input_and_ignores_missing_samples():
+    trace = Trace(
+        data=np.array([-2.0, 2.0, np.nan, np.inf]),
+        header={"sampling_rate": 2.0, "starttime": UTCDateTime("2025-01-01")},
     )
+    original = trace.data.copy()
 
-    fig = plt.figure()
-    saved = plot.save(fig, file_type="png")
-    assert Path(saved).exists()
-    plt.close(fig)
+    result = DSAR.to_series(trace)
+
+    expected = pd.Series(
+        [2.0, 2.0, np.nan, np.nan],
+        index=pd.date_range(
+            "2025-01-01", periods=4, freq="500ms", name="datetime"
+        ).as_unit("ns"),
+        name="values",
+    )
+    pd.testing.assert_series_equal(result, expected, check_freq=False)
+    np.testing.assert_array_equal(trace.data, original)

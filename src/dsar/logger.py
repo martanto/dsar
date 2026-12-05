@@ -1,8 +1,10 @@
-"""Configure console and daily file logging for DSAR.
+"""Configure shared console and rotating daily file logs for DSAR.
 
-Console output defaults to INFO. General logs include DEBUG and above and are
-retained for 30 days; error logs include ERROR and above and are retained for
-90 days. Files rotate at midnight, are compressed to ZIP, and use queued writes.
+Import configures the shared Loguru logger and defaults to a ``logs`` directory
+under the working directory. Console output defaults to INFO. General logs
+include DEBUG and above and are retained for 30 days; error logs include ERROR
+and above and are retained for 90 days. Files rotate at midnight, are compressed
+to ZIP, and use queued writes.
 
 Set ``DISABLE_LOGGING=1`` before import to start without handlers or creating
 the log directory. Runtime settings are preserved while logging is disabled.
@@ -37,7 +39,7 @@ _CONSOLE_FORMAT = (
 
 
 def _configure_handlers() -> None:
-    """Rebuild handlers using the current settings, respecting disabled logging."""
+    """Replace shared handlers using the saved directory and console level."""
     logger.remove()
     if not _logging_enabled:
         return
@@ -65,19 +67,23 @@ def _configure_handlers() -> None:
 
 
 def get_logger() -> "Logger":
-    """Return the shared Loguru logger.
+    """Return the shared logger with the current DSAR handlers.
 
     Returns:
         loguru.Logger: The package-wide logger.
 
     Example:
-        >>> log = get_logger()
+        >>> get_logger() is logger
+        True
     """
     return logger
 
 
 def set_log_level(level: str) -> None:
-    """Set the console level without changing file levels or enabling logging.
+    """Update the console level and rebuild handlers when logging is enabled.
+
+    File thresholds remain DEBUG and ERROR. Updating the level does not
+    enable logging when handlers are disabled.
 
     Args:
         level (str): Case-insensitive Loguru level name.
@@ -94,13 +100,20 @@ def set_log_level(level: str) -> None:
 
 
 def set_log_directory(log_dir: str) -> None:
-    """Set the file directory, creating it only when logging is enabled.
+    """Store an absolute file-log directory and rebuild enabled handlers.
 
     Args:
         log_dir (str): Absolute or relative log directory path.
 
+    Raises:
+        OSError: If enabled file handlers cannot create or open the directory.
+
     Example:
-        >>> set_log_directory("output/logs")
+        >>> from tempfile import TemporaryDirectory
+        >>> previous_directory = DEFAULT_LOG_DIR
+        >>> with TemporaryDirectory() as directory:
+        ...     set_log_directory(directory)
+        ...     set_log_directory(previous_directory)
     """
     global DEFAULT_LOG_DIR
     DEFAULT_LOG_DIR = os.path.abspath(log_dir)
@@ -108,10 +121,13 @@ def set_log_directory(log_dir: str) -> None:
 
 
 def disable_logging() -> None:
-    """Remove all handlers and disable logging in newly started child processes.
+    """Remove shared handlers and set ``DISABLE_LOGGING=1`` for child processes.
+
+    Preserve the configured level and directory for ``enable_logging()``.
 
     Example:
         >>> disable_logging()
+        >>> enable_logging()
     """
     global _logging_enabled
     _logging_enabled = False
@@ -120,7 +136,9 @@ def disable_logging() -> None:
 
 
 def enable_logging() -> None:
-    """Restore handlers with the saved settings if logging is disabled.
+    """Enable saved handlers and clear the inherited disable flag.
+
+    Already enabled logging is unchanged.
 
     Example:
         >>> enable_logging()
