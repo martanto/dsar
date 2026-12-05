@@ -57,7 +57,7 @@ Ruff settings live in `ruff.toml` (Python 3.11, 88-character lines, import sorti
 
 Only `DSAR` is exported through the package's `__all__`. Import configuration from `dsar.config` and band/result dataclasses from `dsar.dataclass`. The old separate `SDS` and `PlotDsar` APIs and rolling-median plotting pipeline are absent from the current implementation.
 
-The CLI currently exposes help and version only. `cli/commands/calculate.py` is a placeholder; use the Python API for calculations.
+The Click group exposes help, version, and `calculate` in `cli/commands/calculate.py`. Use `dsar calculate --nslc VG.OJN..EHZ --start-date YYYY-MM-DD --end-date YYYY-MM-DD --sds-dir PATH`. Options cover every constructor setting, with network, station, location, and channel supplied through `--nslc`. The standalone `calculate` entry point also provides `today` and `previous --days N` with the same processing options except explicit date endpoints. Both use the local calendar date; `today` delegates to `previous --days 1`, and `--days` includes today.
 
 ## Processing Behavior
 

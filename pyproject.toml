@@ -49,6 +49,7 @@ dev = [
 
 [project.scripts]
 dsar = "dsar.cli.main:main"
+calculate = "dsar.cli.commands.calculate:relative_calculate"
 
 [project.urls]
 Homepage = "https://github.com/martanto/dsar"
