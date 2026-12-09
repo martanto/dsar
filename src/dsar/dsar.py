@@ -6,7 +6,7 @@ Example:
 """
 
 import os
-from typing import Self
+from typing import Self, Literal
 from datetime import datetime
 from functools import cached_property
 from dataclasses import replace
@@ -27,6 +27,7 @@ from dsar.config import DsarConfig
 from dsar.logger import logger
 from dsar.constants import LOWER_FREQ_BAND, HIGHER_FREQ_BAND
 from dsar.dataclass import JobResult, FrequencyBand, FrequencyBands
+from dsar.plot.plot_dsar import PlotDsar
 
 
 class DSAR:
@@ -729,6 +730,7 @@ class DSAR:
         if frames:
             # Concatenate once to avoid repeatedly copying a growing table.
             self.df = pd.concat(frames)
+            self.df = self.df.rename(columns={"values": "mean"}).sort_index()
 
         output_file = os.path.join(
             self.filtered_dir,
@@ -745,3 +747,82 @@ class DSAR:
         )
 
         return self
+
+    def plot(
+        self,
+        title: str | None = None,
+        width: float = 12.0,
+        height: float = 3.0,
+        median_hour: str = "6h",
+        median_hour_color: str = "tab:red",
+        median_day: str = "1d",
+        median_day_color: str = "tab:blue",
+        x_days_interval: int = 2,
+        x_label_fontsize: int = 6,
+        x_label_rotation: int = -15,
+        y_min: float = 0,
+        y_max: float | None = None,
+        y_label_fontsize: int = 6,
+        marker_symbol: str = "o",
+        marker_size: int = 2,
+        marker_color: str = "black",
+        marker_alpha: float = 0.1,
+        legend_n_cols: int = 4,
+        legend_fontsize: int = 6,
+        legend_frameon: bool = False,
+        eruption_dates: list[str] | None = None,
+        show: bool = True,
+        save: bool = True,
+        dpi: int = 300,
+        file_type: Literal["pdf", "png"] = "png",
+    ) -> PlotDsar:
+        if self.df.empty:
+            raise ValueError("Please run run() first.")
+
+        plot_rsam = PlotDsar(
+            df=self.df,
+            verbose=self.verbose,
+        ).set_config(
+            title=(
+                title
+                if title
+                else f"RSAM | {self.nslc} | {self.start_date_str} - {self.end_date_str}"
+            ),
+            width=width,
+            height=height,
+            median_hour=median_hour,
+            median_hour_color=median_hour_color,
+            median_day=median_day,
+            median_day_color=median_day_color,
+            x_days_interval=x_days_interval,
+            x_label_fontsize=x_label_fontsize,
+            x_label_rotation=x_label_rotation,
+            y_min=y_min,
+            y_max=y_max,
+            y_label_fontsize=y_label_fontsize,
+            marker_symbol=marker_symbol,
+            marker_size=marker_size,
+            marker_color=marker_color,
+            marker_alpha=marker_alpha,
+            legend_n_cols=legend_n_cols,
+            legend_fontsize=legend_fontsize,
+            legend_frameon=legend_frameon,
+        )
+
+        if eruption_dates and len(eruption_dates) > 0:
+            plot_rsam.add_eruptions(eruption_dates)
+
+        plot_rsam.plot()
+
+        if save:
+            plot_rsam.save(
+                output_dir=self.filtered_dir,
+                filename=f"{self.nslc}_{self.start_date:%Y-%m-%d}_{self.end_date:%Y-%m-%d}",
+                dpi=dpi,
+                file_type=file_type,
+            )
+
+        if show:
+            plot_rsam.show()
+
+        return plot_rsam

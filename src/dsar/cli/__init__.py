@@ -1,1 +1,5 @@
-"""DSAR command-line interface."""
+"""DSAR command-line interface.
+
+Example:
+    >>> import dsar.cli.__init__
+"""
