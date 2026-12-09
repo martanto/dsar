@@ -793,3 +793,215 @@ Example:
     >>> trace.stats.sampling_rate = 1.0
     >>> get_completeness(trace)
     1.0
+
+## Plotting
+
+The following APIs describe the plotting implementation in the current working
+source. These plotting modules are still uncommitted and may not yet be available
+in the published package. Import `PlotDsar` from `dsar.plot.plot_dsar`.
+
+### Quick plotting example
+
+```python
+import pandas as pd
+from dsar.plot.plot_dsar import PlotDsar
+
+frame = pd.DataFrame(
+    {"mean": [1.2, 1.4, 1.1, 1.6]},
+    index=pd.date_range("2025-01-01", periods=4, freq="10min"),
+)
+plotter = PlotDsar(frame).set_config(title="OJN DSAR")
+plotter.add_eruptions(["2025-01-01"])
+plotter.plot()
+path = plotter.save(output_dir="output/figures", filename="OJN_DSAR")
+figure = plotter.show()
+```
+
+Use a sorted, timezone-naive `DatetimeIndex` and a numeric `mean` column.
+For older DSAR output with a `values` column, explicitly rename it with
+`frame.rename(columns={"values": "mean"})` before constructing the plotter.
+Use nonempty, finite data with a positive maximum for the default y-axis range.
+
+### PlotDsar methods
+
+| Method | Behavior and return value |
+| --- | --- |
+| `PlotDsar(df, start_date=None, end_date=None, overwrite=True, verbose=False)` | Store the dataframe and initialize independent figure settings. |
+| `from_csv(csv_file, start_date=None, end_date=None, overwrite=True, verbose=False)` | Read a CSV, parse its required `datetime` column as the index, and return a plotter. Plotting also requires `mean`. |
+| `set_config(...)` | Replace all appearance settings and return this plotter; omitted settings reset to defaults. |
+| `add_eruptions(dates)` | Append `YYYY-MM-DD` markers within the dataframe range and return this plotter. Invalid dates raise `ValueError`; out-of-range dates are skipped. |
+| `plot()` | Create scatter points, centered rolling medians, and eruption markers; store the Matplotlib figure and return this plotter. |
+| `save(output_dir=None, filename=None, dpi=300, file_type="png")` | Save the figure and return its path. Supports PNG and PDF; creates the directory and replaces an existing file. |
+| `show()` | Return the stored Matplotlib figure; does not open a display window. |
+
+Call `plot()` before `save()` or `show()`; otherwise they raise `ValueError`.
+The default save directory is `output/figures` beneath the working directory;
+the default filename is `DSAR_{first_date}_{last_date}` plus the extension.
+The `overwrite` flag is stored but currently does not prevent replacement.
+The constructor stores date bounds, but `plot()` does not call the private
+validation/slicing helper; slice and sort the dataframe yourself before plotting.
+The current chart uses a fixed `10min` scatter legend and `Count` y-axis label.
+
+### DSAR.plot
+
+After `processor.run()`, call:
+
+```python
+plotter = processor.plot(
+    title="OJN DSAR", median_hour="12h", median_day="2d",
+    eruption_dates=["2025-01-15"], save=True, show=False,
+    file_type="png", dpi=300,
+)
+figure = plotter.show()
+```
+
+This convenience method requires a nonempty `processor.df`, returns `PlotDsar`,
+and accepts all appearance settings below. Additional arguments are
+`eruption_dates=None`, `show=True`, `save=True`, `dpi=300`, and `file_type="png"`.
+Saving uses `processor.filtered_dir` and the filename
+`{NSLC}_{START_DATE}_{END_DATE}`. The `show` flag only retrieves the figure.
+Pass an explicit title: the current convenience wrapper otherwise builds a title
+starting with `RSAM`, while the standalone plotter defaults to `DSAR`.
+
+### Plot arguments
+
+The following defaults are shared by `PlotDsar.set_config()` and `DSAR.plot()`.
+
+| Argument | Default | Meaning |
+| --- | --- | --- |
+| `title` | `None` | Title (standalone default: DSAR). |
+| `width` | `12.0` | Width in inches. |
+| `height` | `3.0` | Height in inches. |
+| `median_hour` | `'6h'` | Centered hourly median window. |
+| `median_hour_color` | `'tab:red'` | Hourly median color. |
+| `median_day` | `'1d'` | Centered daily median window. |
+| `median_day_color` | `'tab:blue'` | Daily median color. |
+| `x_days_interval` | `2` | Days between major date ticks. |
+| `x_label_fontsize` | `6` | Date tick font size. |
+| `x_label_rotation` | `-15` | Date tick rotation in degrees. |
+| `y_min` | `0` | Lower y-axis limit. |
+| `y_max` | `None` | Upper limit; None uses 1.05 times maximum mean. |
+| `y_label_fontsize` | `6` | Y-axis font size. |
+| `marker_symbol` | `'o'` | Scatter marker symbol. |
+| `marker_size` | `2` | Scatter area in points squared. |
+| `marker_color` | `'black'` | Scatter color. |
+| `marker_alpha` | `0.1` | Scatter opacity. |
+| `legend_n_cols` | `4` | Legend columns. |
+| `legend_fontsize` | `6` | Legend font size. |
+| `legend_frameon` | `False` | Draw legend frame. |
+
+### Plot configuration dataclasses
+
+Import these classes from `dsar.dataclass.config_plot`. Each nested default
+is created independently. Assign a custom instance to `plotter.config`, or use
+`set_config()` to construct the nested configuration.
+
+#### Marker
+
+Configure scatter marker appearance.
+
+Attributes:
+    symbol (str): Matplotlib marker symbol; defaults to `"o"`.
+    size (int): Scatter marker area in points squared; defaults to `2`.
+    color (str): Matplotlib color; defaults to `"black"`.
+    alpha (float): Opacity from zero to one; defaults to `0.1`.
+
+Example:
+    >>> marker = Marker(color="red", alpha=0.5)
+
+#### Legend
+
+Configure the figure legend.
+
+Attributes:
+    n_cols (int): Number of legend columns; defaults to `4`.
+    fontsize (int): Text size in points; defaults to `6`.
+    frameon (bool): Whether to draw the frame; defaults to `False`.
+
+Example:
+    >>> legend = Legend(n_cols=2)
+
+#### XAxis
+
+Configure the x-axis.
+
+Attributes:
+    days_interval (int): Days between major date ticks; defaults to `2`.
+    label_fontsize (int): Date tick text size in points; defaults to `6`.
+    label_rotation (int): Date tick rotation in degrees; defaults to `-15`.
+
+Example:
+    >>> x_axis = XAxis(days_interval=1, label_rotation=0)
+
+#### YAxis
+
+Configure the y-axis.
+
+Attributes:
+    min (float): Lower amplitude limit; defaults to `0`.
+    max (float | None): Upper limit, or 1.05 times the maximum mean.
+    label_fontsize (int): Axis title and tick text size in points;
+        defaults to `6`.
+
+Example:
+    >>> y_axis = YAxis(min=0, max=100)
+
+#### RollingWindowHour
+
+Configure the centered hourly median line.
+
+Attributes:
+    hour (str): Pandas time-based rolling interval; defaults to `"6h"`.
+    color (str): Matplotlib line color; defaults to `"tab:red"`.
+
+Example:
+    >>> rolling_window = RollingWindowHour(hour="12h", color="blue")
+
+#### RollingWindowDay
+
+Configure the centered daily median line.
+
+Attributes:
+    day (str): Pandas time-based rolling interval; defaults to `"1d"`.
+    color (str): Matplotlib line color; defaults to `"tab:blue"`.
+
+Example:
+    >>> rolling_window = RollingWindowDay(day="2d", color="green")
+
+#### RollingWindow
+
+Store independent settings for both centered rolling median lines.
+
+Attributes:
+    median_hour (RollingWindowHour): Hourly interval and line color, created
+        independently per instance with a `"6h"` default interval.
+    median_day (RollingWindowDay): Daily interval and line color, created
+        independently per instance with a `"1d"` default interval.
+
+Example:
+    >>> rolling_window = RollingWindow(
+    ...     median_hour=RollingWindowHour(hour="12h"),
+    ...     median_day=RollingWindowDay(day="2d"),
+    ... )
+
+#### ConfigPlot
+
+Store DSAR figure settings.
+
+Attributes:
+    title (str | None): Figure title, or `None` for `"DSAR"`.
+    width (float): Figure width in inches; defaults to `12`.
+    height (float): Figure height in inches; defaults to `3`.
+    rolling_window (RollingWindow): Intervals and colors for the two centered
+        median lines, defaulting to `"6h"` and `"1d"`.
+    x_axis (XAxis): Date tick settings, created independently per instance.
+    y_axis (YAxis): Amplitude limits and text size, created independently
+        per instance.
+    marker (Marker): Scatter appearance, created independently per instance.
+    legend (Legend): Legend appearance, created independently per instance.
+
+Example:
+    >>> config = ConfigPlot(
+    ...     title="Station OJN", width=10, y_axis=YAxis(max=100)
+    ... )
+

@@ -229,3 +229,8 @@ zeros, determine daily completeness; days below 0.5 are skipped by default.
 Window medians and ratios are rounded to three decimals. Infinite ratios remain.
 CSV output has a `datetime` index (naive UTC) and one `values` column.
 No instrument response is removed. Daily caches are reused unless overwritten.
+
+## Plotting
+
+See [Plotting APIs](API-Reference#plotting) for `DSAR.plot()`, the standalone
+`PlotDsar` workflow, appearance settings, export options, and current availability.
