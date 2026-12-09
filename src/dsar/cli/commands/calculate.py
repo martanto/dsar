@@ -1,4 +1,8 @@
-"""Calculate DSAR from a daily SDS waveform archive."""
+"""Calculate DSAR from a daily SDS waveform archive.
+
+Example:
+    >>> import dsar.cli.commands.calculate
+"""
 
 import re
 import math
@@ -133,7 +137,14 @@ def calculate(
     n_jobs: int,
     verbose: bool,
 ) -> None:
-    """Calculate and save daily and combined DSAR for an inclusive date range."""
+    """Calculate and save daily and combined DSAR for an inclusive date range.
+    
+    Example:
+        >>> from click.testing import CliRunner
+        >>> result = CliRunner().invoke(calculate, ["--help"])
+        >>> result.exit_code
+        0
+    """
     if not re.fullmatch(
         r"[A-Za-z0-9]+\.[A-Za-z0-9]+\.[A-Za-z0-9]*\.[A-Za-z0-9]+", nslc
     ):
@@ -203,7 +214,14 @@ def calculate(
 
 @click.group(name="calculate")
 def relative_calculate() -> None:
-    """Calculate DSAR for today or recent days using the local calendar date."""
+    """Calculate DSAR for today or recent days using the local calendar date.
+    
+    Example:
+        >>> from click.testing import CliRunner
+        >>> result = CliRunner().invoke(relative_calculate, ["--help"])
+        >>> result.exit_code
+        0
+    """
 
 
 @relative_calculate.command()
@@ -216,7 +234,14 @@ def relative_calculate() -> None:
 )
 @click.pass_context
 def previous(ctx: click.Context, days: int, **options: object) -> None:
-    """Calculate the last DAYS calendar days, including today."""
+    """Calculate the last DAYS calendar days, including today.
+    
+    Example:
+        >>> from click.testing import CliRunner
+        >>> result = CliRunner().invoke(previous, ["--help"])
+        >>> result.exit_code
+        0
+    """
     end = date.today()
     if days > end.toordinal():
         raise click.BadParameter(
@@ -236,5 +261,12 @@ def previous(ctx: click.Context, days: int, **options: object) -> None:
 @_processing_options
 @click.pass_context
 def today(ctx: click.Context, **options: object) -> None:
-    """Calculate today (equivalent to previous --days 1)."""
+    """Calculate today (equivalent to previous --days 1).
+    
+    Example:
+        >>> from click.testing import CliRunner
+        >>> result = CliRunner().invoke(today, ["--help"])
+        >>> result.exit_code
+        0
+    """
     ctx.invoke(previous, days=1, **options)

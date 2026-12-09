@@ -52,6 +52,28 @@ Alternatively, install the checkout into your Python virtual environment with pi
 pip install .
 ```
 
+## Upgrading
+
+Upgrade in your active Python environment:
+
+```bash
+pip install --upgrade dsar
+```
+
+For a uv project, update the dependency and lockfile:
+
+```bash
+uv add --upgrade dsar
+uv run dsar --version
+```
+
+If an existing version constraint prevents the desired upgrade, adjust that
+constraint in `pyproject.toml` first.
+
+See the [wiki](https://github.com/martanto/dsar/wiki) for the
+[API reference](https://github.com/martanto/dsar/wiki/API-Reference) and
+[CLI reference](https://github.com/martanto/dsar/wiki/CLI-Reference).
+
 ## Quick start
 
 Calculate from the command line:

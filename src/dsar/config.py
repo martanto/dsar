@@ -87,16 +87,16 @@ class BaseConfig:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> Self:
         """Construct a configuration from recognized field names.
-
+        
         Unknown keys are ignored, and omitted fields keep their defaults.
         ``DsarConfig`` also reconstructs nested frequency-band dictionaries.
-
+        
         Args:
             data (dict[str, Any]): Dictionary of field names to values.
-
+        
         Returns:
-            Self: A new instance populated from *data*.
-
+            Self: A new instance populated from ``data``.
+        
         Example:
             >>> DsarConfig.from_dict({"station": "OJN"}).station
             'OJN'
@@ -243,23 +243,23 @@ class DsarConfig(BaseConfig):
     @classmethod
     def load(cls, path: str) -> Self:
         """Load constructor settings and frequency bands from YAML or JSON.
-
+        
         Infer the format from the suffix, ignore unknown fields, and use
         defaults for omitted fields. Empty YAML yields a default configuration.
-
+        
         Args:
             path (str): Source file path (``.yaml``/``.yml`` or ``.json``).
-
+        
         Returns:
             Self: Configuration with reconstructed frequency-band dataclasses.
-
+        
         Raises:
-            FileNotFoundError: If *path* does not exist.
+            FileNotFoundError: If ``path`` does not exist.
             ValueError: If the extension is unsupported, JSON is invalid, or
                 decoded content is not a mapping.
             yaml.YAMLError: If the YAML content is invalid.
             OSError: If the source file cannot be read.
-
+        
         Example:
             >>> from tempfile import TemporaryDirectory
             >>> with TemporaryDirectory() as directory:
